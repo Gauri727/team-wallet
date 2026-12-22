@@ -1,0 +1,86 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  users              User[]
+  entries            LedgerEntry[]
+  idempotencyRecords IdempotencyRecord[]
+  ledgerDayHeads     LedgerDayHead[]
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @db.Uuid
+  email        String
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([email])
+  @@index([businessId])
+}
+
+model LedgerEntry {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @db.Uuid
+  type           String
+  amount         Int
+  memo           String?  @db.VarChar(140)
+  refundOfId     String?  @db.Uuid
+  createdAt      DateTime @db.Timestamptz(3)
+  day            String   @db.VarChar(10)
+  seq            Int
+  previousDigest String   @db.VarChar(64)
+  digest         String   @db.VarChar(64)
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  refundOf LedgerEntry?  @relation("EntryRefunds", fields: [refundOfId], references: [id], onDelete: Restrict)
+  refunds  LedgerEntry[] @relation("EntryRefunds")
+
+  @@unique([businessId, day, seq])
+  @@index([businessId, day, seq])
+  @@index([businessId, id])
+  @@index([refundOfId])
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @db.Uuid
+  key            String   @db.VarChar(64)
+  endpoint       String
+  requestHash    String   @db.VarChar(64)
+  responseStatus Int
+  responseBody   Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, key])
+}
+
+model LedgerDayHead {
+  businessId String @db.Uuid
+  day        String @db.VarChar(10)
+  entryCount Int    @default(0)
+  lastDigest String @db.VarChar(64)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@id([businessId, day])
+}
